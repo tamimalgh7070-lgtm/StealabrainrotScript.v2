@@ -1,0 +1,265 @@
+local player = game.Players.LocalPlayer
+local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+local Workspace = game:GetService("Workspace")
+
+-- Variables for Fly
+local flying = false
+local flySpeed = 50
+local bodyVelocity
+local bodyGyro
+local isJumping = false
+
+-- Variables for NOCLIP
+local noClipEnabled = false
+
+-- Variable for Hitbox
+local hitboxPart
+
+-- Create ScreenGui
+local ScreenGui = Instance.new("ScreenGui")
+ScreenGui.Name = "FlyNoClipHitboxGUI"
+ScreenGui.Parent = player:WaitForChild("PlayerGui")
+
+-- Create main Frame
+local mainFrame = Instance.new("Frame")
+mainFrame.Size = UDim2.new(0, 240, 0, 180)
+mainFrame.Position = UDim2.new(0, 20, 0.5, -90)
+mainFrame.BackgroundColor3 = Color3.fromRGB(40, 40, 40)
+mainFrame.BorderSizePixel = 0
+mainFrame.AnchorPoint = Vector2.new(0, 0.5)
+mainFrame.Parent = ScreenGui
+
+-- Title label
+local titleLabel = Instance.new("TextLabel")
+titleLabel.Size = UDim2.new(1, 0, 0, 30)
+titleLabel.BackgroundTransparency = 1
+titleLabel.Text = "Fly | NOCLIP | HITBOX"
+titleLabel.TextColor3 = Color3.new(1, 1, 1)
+titleLabel.Font = Enum.Font.SourceSansBold
+titleLabel.TextScaled = true
+titleLabel.Parent = mainFrame
+
+-- Fly Button
+local flyButton = Instance.new("TextButton")
+flyButton.Size = UDim2.new(1, -20, 0, 40)
+flyButton.Position = UDim2.new(0, 10, 0, 40)
+flyButton.BackgroundColor3 = Color3.fromRGB(0, 170, 255)
+flyButton.TextColor3 = Color3.new(1, 1, 1)
+flyButton.Text = "Toggle Fly"
+flyButton.TextScaled = true
+flyButton.BorderSizePixel = 0
+flyButton.Parent = mainFrame
+
+-- NoClip Button
+local noClipButton = Instance.new("TextButton")
+noClipButton.Size = UDim2.new(1, -20, 0, 40)
+noClipButton.Position = UDim2.new(0, 10, 0, 85)
+noClipButton.BackgroundColor3 = Color3.fromRGB(255, 85, 85)
+noClipButton.TextColor3 = Color3.new(1, 1, 1)
+noClipButton.Text = "Toggle NOCLIP"
+noClipButton.TextScaled = true
+noClipButton.BorderSizePixel = 0
+noClipButton.Parent = mainFrame
+
+-- Hitbox Button
+local hitboxButton = Instance.new("TextButton")
+hitboxButton.Size = UDim2.new(1, -20, 0, 40)
+hitboxButton.Position = UDim2.new(0, 10, 0, 130)
+hitboxButton.BackgroundColor3 = Color3.fromRGB(255, 170, 0)
+hitboxButton.TextColor3 = Color3.new(0, 0, 0)
+hitboxButton.Text = "Toggle Hitbox"
+hitboxButton.TextScaled = true
+hitboxButton.BorderSizePixel = 0
+hitboxButton.Parent = mainFrame
+
+local character = player.Character or player.CharacterAdded:Wait()
+local humanoid = character:WaitForChild("Humanoid")
+local hrp = character:WaitForChild("HumanoidRootPart")
+
+-- Fly functions
+local function startFly()
+    if flying then return end
+    flying = true
+    humanoid.PlatformStand = false
+
+    bodyVelocity = Instance.new("BodyVelocity")
+    bodyVelocity.MaxForce = Vector3.new(1e5, 1e5, 1e5)
+    bodyVelocity.Velocity = Vector3.new(0, 0, 0)
+    bodyVelocity.Parent = hrp
+
+    bodyGyro = Instance.new("BodyGyro")
+    bodyGyro.MaxTorque = Vector3.new(4e5, 4e5, 4e5)
+    bodyGyro.P = 10000
+    bodyGyro.CFrame = hrp.CFrame
+    bodyGyro.Parent = hrp
+
+    RunService:BindToRenderStep("FlyControl", Enum.RenderPriority.Control.Value, function()
+        local moveDir = Vector3.new(0, 0, 0)
+
+        -- Keyboard movement
+        if UserInputService:IsKeyDown(Enum.KeyCode.W) then
+            moveDir = moveDir + workspace.CurrentCamera.CFrame.LookVector
+        end
+        if UserInputService:IsKeyDown(Enum.KeyCode.S) then
+            moveDir = moveDir - workspace.CurrentCamera.CFrame.LookVector
+        end
+        if UserInputService:IsKeyDown(Enum.KeyCode.A) then
+            moveDir = moveDir - workspace.CurrentCamera.CFrame.RightVector
+        end
+        if UserInputService:IsKeyDown(Enum.KeyCode.D) then
+            moveDir = moveDir + workspace.CurrentCamera.CFrame.RightVector
+        end
+
+        -- Gamepad movement
+        local thumbstick1 = UserInputService:GetGamepadState(Enum.UserInputType.Gamepad1)
+        if thumbstick1[1] and thumbstick1[1].UserInputType == Enum.UserInputType.Gamepad1 and thumbstick1[1].Position.Magnitude > 0 then
+            local gpVector = Vector3.new(thumbstick1[1].Position.X, 0, -thumbstick1[1].Position.Y)
+            moveDir = moveDir + gpVector
+        end
+
+        if moveDir.Magnitude > 0 then
+            moveDir = Vector3.new(moveDir.X, 0, moveDir.Z).Unit
+        end
+
+        local yVel = 0
+        if isJumping then
+            yVel = flySpeed
+        end
+
+        local velocity = moveDir * flySpeed
+        velocity = Vector3.new(velocity.X, yVel, velocity.Z)
+
+        bodyVelocity.Velocity = velocity
+        bodyGyro.CFrame = workspace.CurrentCamera.CFrame
+        isJumping = false
+    end)
+end
+
+local function stopFly()
+    if not flying then return end
+    flying = false
+    humanoid.PlatformStand = false
+    RunService:UnbindFromRenderStep("FlyControl")
+    if bodyVelocity then bodyVelocity:Destroy() end
+    if bodyGyro then bodyGyro:Destroy() end
+    isJumping = false
+end
+
+-- NOCLIP functions
+local function setNoClip(enabled)
+    local char = player.Character
+    if not char then return end
+    for _, part in pairs(char:GetChildren()) do
+        if part:IsA("BasePart") then
+            part.CanCollide = not enabled
+        end
+    end
+end
+
+local function startNoClip()
+    if noClipEnabled then return end
+    noClipEnabled = true
+    setNoClip(true)
+    RunService:BindToRenderStep("NoClip", Enum.RenderPriority.Character.Value, function()
+        setNoClip(true)
+    end)
+end
+
+local function stopNoClip()
+    if not noClipEnabled then return end
+    noClipEnabled = false
+    RunService:UnbindFromRenderStep("NoClip")
+    setNoClip(false)
+end
+
+-- HITBOX functions
+local hitboxActive = false
+local function toggleHitbox()
+    hitboxActive = not hitboxActive
+
+    if hitboxActive then
+        if not hitboxPart then
+            hitboxPart = Instance.new("Part")
+            hitboxPart.Anchored = true
+            hitboxPart.CanCollide = false
+            hitboxPart.Transparency = 0.5
+            hitboxPart.Color = Color3.fromRGB(255, 0, 0)
+            hitboxPart.Size = Vector3.new(4, 5, 1) -- تقريبًا حجم الهيت بوكس أمام اللاعب
+            hitboxPart.Parent = Workspace
+        end
+
+        local mouse = player:GetMouse()
+        local target = mouse.Target
+        if target and target.Parent and target.Parent:FindFirstChild("Humanoid") and target.Parent ~= character then
+            local targetChar = target.Parent
+            local targetHRP = targetChar:FindFirstChild("HumanoidRootPart")
+            if targetHRP then
+                hitboxPart.CFrame = targetHRP.CFrame * CFrame.new(0, 0, -2)
+            end
+        else
+            hitboxPart.CFrame = hrp.CFrame * CFrame.new(0, 0, -2)
+        end
+        hitboxPart.Transparency = 0.5
+    else
+        if hitboxPart then
+            hitboxPart:Destroy()
+            hitboxPart = nil
+        end
+    end
+end
+
+-- Update hitbox position every frame if active
+RunService:BindToRenderStep("UpdateHitbox", Enum.RenderPriority.Camera.Value, function()
+    if hitboxActive and hitboxPart then
+        local mouse = player:GetMouse()
+        local target = mouse.Target
+        if target and target.Parent and target.Parent:FindFirstChild("Humanoid") and target.Parent ~= character then
+            local targetChar = target.Parent
+            local targetHRP = targetChar:FindFirstChild("HumanoidRootPart")
+            if targetHRP then
+                hitboxPart.CFrame = targetHRP.CFrame * CFrame.new(0, 0, -2)
+            end
+        else
+            hitboxPart.CFrame = hrp.CFrame * CFrame.new(0, 0, -2)
+        end
+    end
+end)
+
+-- Button Connections
+flyButton.MouseButton1Click:Connect(function()
+    if flying then
+        stopFly()
+        flyButton.Text = "Toggle Fly"
+    else
+        startFly()
+        flyButton.Text = "Fly: ON"
+    end
+end)
+
+noClipButton.MouseButton1Click:Connect(function()
+    if noClipEnabled then
+        stopNoClip()
+        noClipButton.Text = "Toggle NOCLIP"
+    else
+        startNoClip()
+        noClipButton.Text = "NOCLIP: ON"
+    end
+end)
+
+hitboxButton.MouseButton1Click:Connect(function()
+    toggleHitbox()
+    if hitboxActive then
+        hitboxButton.Text = "Hitbox: ON"
+    else
+        hitboxButton.Text = "Hitbox: OFF"
+    end
+end)
+
+-- Jump detection for fly
+UserInputService.InputBegan:Connect(function(input, gameProcessed)
+    if gameProcessed then return end
+    if flying and (input.KeyCode == Enum.KeyCode.Space or input.KeyCode == Enum.KeyCode.ButtonA) then
+        isJumping = true
+    end
+end)
